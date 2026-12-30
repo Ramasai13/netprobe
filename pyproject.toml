@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "netprobe"
+version = "0.1.0"
+description = "Synthetic DNS/TCP/HTTP probes with latency percentiles and SLO error-budget burn."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Rama Sai Dandamudi" }]
+keywords = ["monitoring", "synthetic-probes", "slo", "observability", "networking"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
