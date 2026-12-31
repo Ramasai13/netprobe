@@ -4,7 +4,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from netprobe import ProbeResult, dns_probe, error_budget_burn, http_probe, percentile, summarize, tcp_probe
+from datetime import datetime, timezone
+
+from netprobe import ProbeResult, dns_probe, error_budget_burn, http_probe, percentile, summarize, tcp_probe, tls_probe
 from netprobe.stats import prometheus_lines
 
 
@@ -15,6 +17,21 @@ class ProbeTests(unittest.TestCase):
         bad = dns_probe("nope.invalid", resolver=lambda h: (_ for _ in ()).throw(OSError("NXDOMAIN")))
         self.assertFalse(bad.ok)
         self.assertIn("NXDOMAIN", bad.detail)
+
+    def test_tls_expiry_window(self):
+        now = datetime(2027, 1, 1, tzinfo=timezone.utc)
+        healthy = tls_probe("example.com", cert_fetcher=lambda *a: "Mar  1 00:00:00 2027 GMT", now=now)
+        self.assertTrue(healthy.ok)
+        self.assertIn("59.0 more days", healthy.detail)
+        soon = tls_probe("example.com", cert_fetcher=lambda *a: "Jan 10 00:00:00 2027 GMT", now=now)
+        self.assertFalse(soon.ok)  # inside 14-day warning window counts as failure
+        self.assertIn("expires in 9.0 days", soon.detail)
+        expired = tls_probe("example.com", cert_fetcher=lambda *a: "Dec 31 00:00:00 2026 GMT", now=now)
+        self.assertFalse(expired.ok)
+        self.assertIn("expired", expired.detail)
+        custom = tls_probe("example.com", warn_days=30,
+                           cert_fetcher=lambda *a: "Jan 20 00:00:00 2027 GMT", now=now)
+        self.assertFalse(custom.ok)
 
     def test_tcp_and_http(self):
         self.assertTrue(tcp_probe("h", 443, connector=lambda *a: None).ok)
