@@ -1,6 +1,6 @@
 # netprobe
 
-Synthetic network health checks in plain Python: DNS, TCP, and HTTP probes with latency percentiles, failure accounting, and SLO error-budget burn.
+Synthetic network health checks in plain Python: DNS, TCP, HTTP, and TLS-expiry probes with latency percentiles, failure accounting, and SLO error-budget burn.
 
 I work on network monitoring for a living — synthetic probes measuring packet loss and latency to catch path degradation before customers do. This is the clean-room, public version of those ideas, built for probing endpoints you own or are allowed to monitor.
 
@@ -34,7 +34,7 @@ python3 -m unittest discover -s tests -v
 
 - [ ] Concurrent probing with a bounded worker pool
 - [ ] Rolling-window summaries (1h / 6h burn alerts, Google SRE workbook style)
-- [ ] TLS certificate expiry probe
+- [x] TLS certificate expiry probe (fails inside a configurable warning window, default 14 days)
 
 ## License
 
