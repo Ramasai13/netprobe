@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from datetime import datetime, timezone
 
-from netprobe import ProbeResult, dns_probe, error_budget_burn, http_probe, percentile, summarize, tcp_probe, tls_probe
+from netprobe import ProbeResult, dns_probe, error_budget_burn, http_probe, percentile, run_probes, summarize, tcp_probe, tls_probe
 from netprobe.stats import prometheus_lines
 
 
@@ -68,6 +68,50 @@ class StatsTests(unittest.TestCase):
         lines = prometheus_lines("example.com:443", s)
         self.assertTrue(any("netprobe_latency_ms" in line for line in lines))
         self.assertTrue(any("error_budget_burn" in line for line in lines))
+
+
+class RunnerTests(unittest.TestCase):
+    def test_results_keep_input_order_not_completion_order(self):
+        import time
+        def make(name, delay):
+            def probe():
+                time.sleep(delay)
+                return ProbeResult(name, "tcp", True, delay * 1000)
+            return probe
+        # Slowest first: completion order is the reverse of input order.
+        results = run_probes([make("slow", 0.05), make("mid", 0.02), make("fast", 0.0)],
+                             max_workers=3)
+        self.assertEqual([r.target for r in results], ["slow", "mid", "fast"])
+
+    def test_pool_is_bounded_but_actually_concurrent(self):
+        import threading, time
+        lock = threading.Lock()
+        state = {"in_flight": 0, "peak": 0}
+        def probe():
+            with lock:
+                state["in_flight"] += 1
+                state["peak"] = max(state["peak"], state["in_flight"])
+            time.sleep(0.02)
+            with lock:
+                state["in_flight"] -= 1
+            return ProbeResult("t", "tcp", True, 20)
+        results = run_probes([probe] * 6, max_workers=2)
+        self.assertEqual(len(results), 6)
+        self.assertLessEqual(state["peak"], 2)  # never exceeds the bound
+        self.assertEqual(state["peak"], 2)      # and does run in parallel
+
+    def test_raising_probe_becomes_failure_not_crash(self):
+        def boom():
+            raise RuntimeError("bug")
+        results = run_probes([boom, lambda: ProbeResult("ok", "tcp", True, 1)])
+        self.assertFalse(results[0].ok)
+        self.assertIn("bug", results[0].detail)
+        self.assertTrue(results[1].ok)
+
+    def test_empty_and_invalid_workers(self):
+        self.assertEqual(run_probes([]), [])
+        with self.assertRaises(ValueError):
+            run_probes([lambda: ProbeResult("t", "tcp", True, 1)], max_workers=0)
 
 
 if __name__ == "__main__":
